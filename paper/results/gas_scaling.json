@@ -1,0 +1,34 @@
+[
+  {
+    "clients": 10,
+    "post": 126606,
+    "finalize": 78011,
+    "ours_per_round": 204616,
+    "naive_per_round": 291996,
+    "ratio": 1.43
+  },
+  {
+    "clients": 20,
+    "post": 126610,
+    "finalize": 125375,
+    "ours_per_round": 251985,
+    "naive_per_round": 562749,
+    "ratio": 2.23
+  },
+  {
+    "clients": 50,
+    "post": 126633,
+    "finalize": 237725,
+    "ours_per_round": 364357,
+    "naive_per_round": 1350613,
+    "ratio": 3.71
+  },
+  {
+    "clients": 100,
+    "post": 126672,
+    "finalize": 451202,
+    "ours_per_round": 577874,
+    "naive_per_round": 2687940,
+    "ratio": 4.65
+  }
+]

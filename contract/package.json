@@ -1,0 +1,18 @@
+{
+  "name": "graduated-slashing-fl",
+  "version": "0.1.0",
+  "description": "Research prototype: graduated slashing contract for blockchain-based federated learning",
+  "scripts": {
+    "test": "hardhat test",
+    "gas": "hardhat run scripts/gas_report.js",
+    "scaling": "hardhat run scripts/scaling.js"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
+    "ethers": "^6.13.4",
+    "hardhat": "^2.22.17",
+    "solc": "^0.8.24"
+  },
+  "private": true
+}

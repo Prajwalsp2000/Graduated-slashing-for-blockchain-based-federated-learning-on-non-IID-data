@@ -1,0 +1,39 @@
+{
+  "scenario": {
+    "clients": 20,
+    "rounds": 30,
+    "window": 5,
+    "slashAt": 3,
+    "poisoners": 3,
+    "honestFalseStrikeProb": 0.08,
+    "compiler": "solc 0.8.24, optimizer 200 runs"
+  },
+  "gas": {
+    "deploy": 1733937,
+    "register_mean": 132985.4,
+    "postRound_first": 141586,
+    "postRound_mean_rounds2plus": 124478.96551724138,
+    "finalize_mean_all": 121988.6,
+    "finalize_median_all": 119086,
+    "finalize_min": 105330,
+    "finalize_max": 151116,
+    "finalize_mean_no_slash": 120984.20689655172,
+    "finalize_mean_with_slash": 151116,
+    "challenge": 51678,
+    "claim_mean": 65260.529411764706,
+    "withdraw_mean": 36855.117647058825,
+    "per_round_total_mean": 247037.8
+  },
+  "naive_baseline": {
+    "deploy": 426982,
+    "register_mean": 49475,
+    "postRound_mean": 562819.4666666667,
+    "postRound_first": 581093
+  },
+  "slashed_clients_and_round": {
+    "0": 3,
+    "1": 3,
+    "2": 3
+  },
+  "slashed_count": 3
+}

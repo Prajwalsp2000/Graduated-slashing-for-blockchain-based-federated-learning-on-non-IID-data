@@ -1,0 +1,10 @@
+dataset,attack,alpha,method,seed,false_slash,detect,test_acc,detect_poison,detect_free,free_share_size,free_share_contrib,poison_share_size,poison_share_contrib,zeta,mad_floor,train_subset,rounds,val_size,clients,cos_thr_sim,cos_thr_v1,z_peer,flock_gamma,flock_eps,flock_props,flock_tokens
+mnist,labelflip,0.05,flock,100,0.8666666666666667,0.6,0.4147999882698059,0.3333333333333333,1.0,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,0.05,flock,101,0.5333333333333333,0.8,0.6593999862670898,1.0,0.5,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,0.05,flock,102,0.7333333333333333,0.8,0.4634999930858612,1.0,0.5,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,0.3,flock,100,0.6,1.0,0.9745999574661255,1.0,1.0,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,0.3,flock,101,0.4666666666666667,0.8,0.9756999611854553,1.0,0.5,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,0.3,flock,102,0.4666666666666667,0.6,0.9740999937057495,1.0,0.0,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,1.0,flock,100,0.4666666666666667,0.8,0.9817999601364136,0.6666666666666666,1.0,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,1.0,flock,101,0.4,1.0,0.9820999503135681,1.0,1.0,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0
+mnist,labelflip,1.0,flock,102,0.4666666666666667,1.0,0.9817000031471252,1.0,1.0,nan,nan,nan,nan,1.5,0.02,20000,120,1000,20,0.0,0.0,2.5,32.0,0.1,5,64.0

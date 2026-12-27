@@ -1,0 +1,186 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{cite}
+\usepackage{url}
+
+% Visible reminders for items that must be completed before submission.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\Lc}{\mathcal{L}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+
+\begin{document}
+
+\title{Avoiding False Slashing in Blockchain-Based Federated Learning on Non-IID Data: Graduated Enforcement with Contribution-Based Rewards}
+
+\author{
+\IEEEauthorblockN{Prajwal S P}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+Dayananda Sagar University, Bangalore, India\\
+prajwalspdvg@gmail.com}
+\and
+\IEEEauthorblockN{Goutham T R}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+Dayananda Sagar University, Bangalore, Karnataka, India\\
+goutham-cse@dsu.edu.in}
+\and
+\IEEEauthorblockN{Bhagyalaxmi S Banakar}
+\IEEEauthorblockA{Department of Computer Science and Engineering (Data Science)\\
+Dayananda Sagar University, Bangalore, Karnataka, India\\
+bhagyalaxmibanakar@gmail.com}
+\and
+\IEEEauthorblockN{Shwetha A}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+Dayananda Sagar University, Bangalore, Karnataka, India\\
+shwethas2512@gmail.com}}
+
+\maketitle
+
+\begin{abstract}
+Blockchain-based federated learning (FL) systems often deter poisoning by slashing the stake of clients whose updates look anomalous. We show that such rules implicitly assume near-IID client data. In MNIST experiments with 20 clients (3 poisoners, 2 free-riders) and Dirichlet label skew, a similarity-based slash rule wrongly slashes 73\% of honest clients at $\alpha=0.05$, and a peer-based rule 23--51\% across skew levels, even after their thresholds are tuned on separate seeds. A re-implementation of FLock's stake-based voting either slashes at least 48\% of honest clients or detects at most 73\% of poisoners, depending on its parameters. We study two remedies. \emph{Graduated enforcement} (strikes in a sliding window, with probation before slashing) is the main factor: it lowers the false-slash rate to 0.07 at $\alpha=0.1$, against 0.28 for the same scoring with immediate slashing, while slashing every poisoner under label-flip, sign-flip, scaled and histogram-lying attacks. \emph{Class-aware scoring}, which judges an update only on the classes the client committed to own, reduces false slashing at extreme skew ($\alpha=0.05$: 0.03 against 0.36 for absolute thresholds) and is otherwise on par with them once tuned on separate seeds. Splitting rewards by own-class improvement cuts the free-riders' share from about 13\% to under 1\%. A Solidity contract that keeps scoring off-chain costs about 247k gas per round for 20 clients, against about 563k when every score is stored on-chain. On CIFAR-10, with thresholds carried over unchanged from MNIST, the method again slashes every poisoner and keeps false slashing low at extreme skew (0.02 against 0.67 for similarity-based slashing at $\alpha=0.05$), but at $\alpha=1$ it wrongly slashes 20\% of honest clients, so thresholds need per-dataset tuning. Limitations include untested stealthy attacks and small-scale experiments.
+\end{abstract}
+
+\begin{IEEEkeywords}
+federated learning, blockchain, incentive mechanism, slashing, non-IID data, poisoning attacks, free-riding
+\end{IEEEkeywords}
+
+\section{Introduction}
+Federated learning lets many edge devices train a shared model without centralising raw data~\cite{fedavg}. Open participation raises two problems: malicious clients may poison the global model, and rational clients may free-ride by submitting little or no real computation. Blockchain-based FL addresses both by recording updates on a ledger and attaching economic consequences to behaviour: honest contributions are rewarded and, in FLock, clients judged malicious lose a deposited stake~\cite{flock,flocktai}; other designs tie rewards or participation to contribution or trust scores~\cite{sichainfl,trustinc}.
+
+These mechanisms judge a client by how far its update deviates from its peers or from a validation signal. That works when honest clients are statistically similar. Edge data typically is not: devices hold few classes and differ in volume. An honest client with two classes produces an update very different from the population median, yet it is the kind of participant the system should keep. Slashing is irreversible and removes useful data, so confusing ``different'' with ``malicious'' is harmful.
+
+\textbf{Contributions.}
+\begin{itemize}
+\item We measure the \emph{false-slash} problem: the fraction of honest clients wrongly slashed by similarity- and peer-based rules as label skew increases.
+\item We show through an ablation that \emph{graduated enforcement} (strike windows and probation before slashing) is the main factor that removes false slashing, and that it keeps detecting poisoners under four attacks.
+\item We evaluate \emph{class-aware scoring} based on committed label histograms and report where it helps (extreme skew) and where it does not (moderate skew), on MNIST and CIFAR-10.
+\item We show that \emph{contribution-based rewards} remove most of the free-riding payoff independently of slashing.
+\item We implement the design as a Solidity contract that keeps scoring off-chain, check it against the Python enforcement logic, and measure its gas cost.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Slashing and incentives in blockchain FL.} FLock combines peer review of updates with reward-and-slash contracts~\cite{flock,flocktai}; other work builds contribution scores into aggregation and incentives through Shapley-style valuation~\cite{sichainfl}, trust evaluation~\cite{trustinc} or alignment scores~\cite{scalableinc}. In the papers we examined, none reports how many honest clients its penalty rule wrongly punishes under non-IID data: the FLock paper evaluates a non-IID setting by task performance only and notes that a large slashing parameter can ``overkill'' honest clients without measuring it~\cite{flocktai}, and the scalable-incentive framework evaluates gas cost only~\cite{scalableinc}.
+
+\textbf{Contribution evaluation and settlement.} FRECA~\cite{freca} and FedCCEA~\cite{fedccea} study client contribution under non-IID data (FRECA also under malicious clients). 2CP~\cite{twocp} and BlockFLow~\cite{blockflow} evaluate contributions on-chain, and 2CP is evaluated with IID splits. SettleFL~\cite{settlefl} and peer prediction~\cite{mtpp} reduce on-chain cost; we follow the same off-chain-scoring, on-chain-commitment principle.
+
+To our knowledge, prior blockchain-FL slashing designs do not report the false-slash rate for honest non-IID clients; this rests on a December 2026 search, and we read only the abstracts of~\cite{sichainfl,trustinc}.
+
+\section{Problem Setting and Threat Model}
+\label{sec:model}
+Let $N$ clients train a shared model $w_t$ over rounds $t=1,\dots,T$. Client $i$ returns an update $\Delta_i^t$. Validators hold a small labelled validation set $D_{\text{val}}$. Clients are \emph{honest} (train faithfully on local, possibly skewed, data), \emph{poisoners} (label flipping, sign flipping, or scaled updates) or \emph{free-riders} (return noise instead of training). Each client deposits a stake and may be slashed.
+
+\textbf{Goal.} Slash poisoners while minimising the \emph{false-slash rate} $\mathrm{FSR}=|\{\text{honest clients slashed}\}|/|\{\text{honest clients}\}|$, and make free-riding unprofitable.
+
+\textbf{Assumptions.} (i) Each client commits to a label histogram at registration. (ii) A majority of clients are honest. (iii) Validators are honest, or their reports are challengeable. Dishonest commitments are tested in one attack variant (Section~\ref{sec:setup}).
+
+\section{Mechanism}
+\label{sec:mechanism}
+\subsection{Class-aware, peer-relative scoring}
+At registration, client $i$ commits to a label histogram $h_i$ (a hash is stored on-chain). Let $C_i=\{c : h_i(c)\ge \tau_h\}$ be its committed classes and $\Lc_{C}(w)$ the mean cross-entropy of $w$ over validation samples whose label lies in $C$. The \emph{own-class loss change} of an update is
+\begin{equation}
+\delta_i^t = \Lc_{C_i}\!\left(w_t+\Delta_i^t\right)-\Lc_{C_i}\!\left(w_t\right).
+\end{equation}
+An honest update should reduce loss on the client's own classes ($\delta_i^t<0$), even if it hurts other classes. To avoid fixed thresholds we compare against peers with a robust $z$-score and a spread floor $\epsilon$:
+\begin{equation}
+z_i^t=\frac{\delta_i^t-\operatorname{med}_j(\delta_j^t)}{1.4826\,\operatorname{MAD}_j(\delta_j^t)+\epsilon}.
+\end{equation}
+The floor prevents ordinary noise from looking like an outlier when honest clients are nearly identical. Client $i$ receives a \emph{strike} in round $t$ if
+\begin{equation}
+s_i^t=\mathbb{1}\!\left[\delta_i^t>0 \,\wedge\, z_i^t>\zeta\right]\;\vee\;\mathbb{1}\!\left[\norm{\Delta_i^t}<\rho\,\operatorname{med}_j\norm{\Delta_j^t}\right].
+\end{equation}
+
+\subsection{Graduated enforcement}
+Let $n_i^t$ be the number of strikes in the last $W$ rounds. If $n_i^t\ge 1$ the client is on \emph{probation} and its aggregation weight is multiplied by $\gamma<1$. If $n_i^t\ge K$ the client is \emph{slashed} and excluded. Aggregation is a data-size-weighted average of the updates of non-excluded clients.
+
+\subsection{Contribution-based rewards}
+Slashing is reserved for harmful behaviour. Rewards are split each round among non-slashed clients in proportion to $\omega_i\max(0,-\delta_i^t)$, where $\omega_i$ is the aggregation weight. A free-rider whose update does not reduce own-class loss earns almost nothing, whether or not it is slashed. We report this against a baseline that splits rewards by data size.
+
+\begin{algorithm}[t]
+\caption{One round of graduated enforcement with rewards}
+\label{alg:round}
+\footnotesize
+\begin{algorithmic}[1]
+\Require model $w_t$, active clients $\mathcal{A}$, committed classes $C_i$, strike windows
+\For{$i\in\mathcal{A}$} \State receive $\Delta_i^t$; compute $\delta_i^t$ on $D_{\text{val}}$ restricted to $C_i$ \EndFor
+\State compute $z_i^t$ and update norms for all $i\in\mathcal{A}$
+\For{$i\in\mathcal{A}$}
+  \State record strike $s_i^t$; $n_i^t\gets$ strikes in last $W$ rounds
+  \If{$n_i^t\ge K$} \State slash $i$ and remove from $\mathcal{A}$
+  \ElsIf{$n_i^t\ge 1$} \State put $i$ on probation (weight $\gamma$)
+  \EndIf
+\EndFor
+\State $w_{t+1}\gets w_t+\sum_{i\in\mathcal{A}}\omega_i\Delta_i^t/\sum_{i}\omega_i$
+\State pay each $i\in\mathcal{A}$ a reward $\propto\omega_i\max(0,-\delta_i^t)$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Smart-contract design}
+Scoring needs validation data and model evaluation, which is too expensive on-chain, so it stays off-chain. The contract stores, per client, a 96-bit stake, a 16-bit strike window and a slashed flag packed into one storage slot, plus the hash of the committed histogram; the number of strikes in the window is a population count of the window. In each round a reporter posts a Merkle root of the client scores, a bitmap of struck clients and a Merkle root of reward amounts. During a challenge window anyone can submit a score leaf with its Merkle proof; the contract recomputes the strike rule on the leaf and, if it disagrees with the posted bit, corrects the bit and pays the challenger from the reporter's bond, following the commit-and-challenge pattern of~\cite{settlefl}. After the window, finalization shifts every client's strike window and slashes clients with $K$ strikes; slashed stake goes to the reward pool. Rewards are pull-based: clients claim with a Merkle proof. The contract checks that the reporter applied the strike rule consistently to the scores it committed, but not that the scores were computed correctly; that would need validator re-computation or fraud proofs, which we do not implement. Rounds are finalized in order, one reporter is assumed, and the code is an unaudited prototype. \todo{Add a link to the code repository.}
+
+\section{Experimental Setup}
+\label{sec:setup}
+\textbf{Data, model and federation.} MNIST is the main dataset, with a small CNN (two $5{\times}5$ convolutional layers with 16 and 32 channels and a linear classifier) and a 20{,}000-sample training subset, of which 1{,}000 samples form the validators' validation set and the rest are partitioned among 20 clients by a Dirichlet distribution with $\alpha\in\{0.05,0.1,0.3,1.0\}$. Training runs 30 rounds of 2 local epochs of SGD (learning rate 0.05, batch size 32). Three clients are poisoners and two are free-riders returning Gaussian noise (standard deviation $10^{-3}$).
+
+\textbf{CIFAR-10.} To test transfer, we repeat the label-flipping experiment on CIFAR-10 with the same CNN (three input channels), subset, federation, $\alpha\in\{0.05,0.3,1.0\}$ and seeds 0--2. Every threshold is carried over from the MNIST tuning ($\zeta=3$, $\theta=0$, $z=3.5$, FLock-style settings A and B), and nothing was tuned on CIFAR-10 for the main results. A separate $\zeta\in\{1.5,3,5\}$ check on seeds 100--102 is reported on its own.
+
+\textbf{Attacks.} \emph{Label flipping}: poisoners train on labels $y\mapsto(y+1)\bmod 10$. \emph{Sign flipping}: update $-\Delta$. \emph{Scaled}: update $-5\Delta$. \emph{Lying histogram}: label flipping, with the histogram committed over the flipped labels.
+
+\textbf{Methods.} \emph{FedAvg}: no defense. \emph{Sim-slash}: slash at the first round in which cosine similarity to the coordinate-wise median is below zero. \emph{Peer-slash}: slash at the first round in which the robust $z$-score of validation-loss change or of cosine similarity is extreme, or the update is tiny. \emph{Graduated (abs.)}: strikes and probation with absolute thresholds (strike if cosine similarity is negative and validation loss increases, or the update is tiny). \emph{Class-aware, instant}: our score with immediate slashing (ablation). \emph{Class-aware, graduated}: the full mechanism. The first three baselines are simplified stand-ins whose single threshold was tuned on separate seeds (see below). \emph{FLock-style} is our re-implementation of the stake-based voting and reward-and-slash mechanism of Dong et al.~\cite{flocktai}, written from the paper and not from the authors' code. Each round five random clients propose and the other clients vote on the aggregated model using a private validation set (20\% of their local data), accepting it if their score is at least $(1-\varepsilon)$ times the score of the current model. If the majority rejects, every proposer is slashed $\gamma$ tokens; minority voters lose $\gamma$ tokens to the majority. Clients start with 64 tokens and are removed when they cannot stake or cover a slash, and ``slashed'' means removed. Poisoners and free-riders vote honestly, as in the original experiments, and $\gamma$ applies to both proposers and voters. To match the 600 client updates of the other methods it runs 120 rounds, and it is not run in the lying-histogram attack, which concerns histogram commitments that FLock does not use.
+
+\textbf{Contract evaluation.} We implemented the contract in Solidity 0.8.24 (optimizer, 200 runs) and measured gas on the in-process Hardhat network: 20 clients, 30 rounds, three poisoners struck every round, an 8\% chance of a false strike for every other client each round, and one reporter misreport in round 10 that is challenged. The comparison is our own naive baseline (every client's score stored on-chain each round, strikes applied immediately), not a published system. Correctness is checked by seven unit tests and by replaying strike sequences through the Python enforcement logic used in the experiments, in this scenario and in two stress scenarios with random strike probabilities of 0.30 and 0.45 for non-poisoners; slashing rounds, final strike counts and slashed flags matched in all three.
+
+\textbf{Protocol and metrics.} Label flipping uses seeds 0--4 and the other attacks seeds 0--2. We report FSR, the fraction of poisoners slashed (PoiDet), final test accuracy and the free-riders' share of total reward. The parameters $W{=}5$, $K{=}3$, $\gamma{=}0.5$, $\tau_h{=}0.05$, $\rho{=}0.1$ and $\epsilon{=}0.02$ were chosen in a preliminary simulation and not changed. The threshold $\zeta$ was initially 1.5; after the first evaluation showed more false slashing at $\alpha=1$, we tuned it on separate seeds 100--102 and re-ran the class-aware methods, and we report both settings. Each baseline's single threshold was then tuned on the same seeds (Sim-slash and Graduated (abs.): cosine threshold $\theta\in\{-0.5,-0.3,-0.15,0\}$; Peer-slash: $z\in\{2.5,3.5,5,8\}$) with one rule for all methods: choose the value with the lowest mean FSR over $\alpha\in\{0.05,0.3,1.0\}$ among those with mean PoiDet of at least 0.95, break ties by accuracy, and if none qualifies take the value with the highest PoiDet. The rule was fixed after the $\zeta$ grid had been run; it selects $\zeta=3$ from $\{1,1.5,2,2.5,3\}$ (mean FSR over the three skew levels 0.123, 0.087, 0.050, 0.040 and 0.033; PoiDet at $\alpha=0.05$ was 0.89 for every value), $\theta=0$ for Sim-slash and $z=3.5$ for Peer-slash. No value of $\theta$ gave Graduated (abs.) a mean PoiDet of 0.95, so we kept its highest-detection value, $\theta=0$. For the FLock-style baseline we tried $\varepsilon\in\{0.02,\,0.05,\,0.10\}$ and $\gamma\in\{8,16,32\}$; no setting reached a mean PoiDet of 0.95 (the best was 0.93), so the fallback rule selects the highest-detection setting, $\varepsilon=0.05$ and $\gamma=32$ (setting A; ties broken by FSR). Because that setting is far from the lowest FSR, we also report the lowest-FSR setting, $\varepsilon=0.10$ and $\gamma=8$ (setting B). GPU training is not bit-reproducible: Sim-slash FSR at $\alpha=0.1$ was 0.52 and 0.48 in two runs of the same configuration. The attack experiments (Table~\ref{tab:attacks}) use $\zeta=3$ and the tuned baselines; FedAvg is taken from earlier runs on the same seeds.
+
+\section{Results}
+\label{sec:results}
+\input{tables}
+
+\textbf{Simple slash rules wrongly remove honest clients under skew, even when tuned.} Table~\ref{tab:main} shows that, with thresholds tuned on separate seeds, Sim-slash slashes 73\% and 48\% of honest clients at $\alpha=0.05$ and $0.1$, and Peer-slash 23\% and 37\%; Peer-slash still removes 51\% and 40\% at $\alpha=0.3$ and $1.0$. At $\alpha=0.05$ Sim-slash does not improve on undefended FedAvg (0.817 against 0.825), because it discards honest data together with the attackers; Peer-slash reaches 0.899, with a large spread across seeds. Figure~\ref{fig:tradeoff} shows why tuning does not remove the problem: lowering a baseline's threshold reduces false slashing only by letting poisoners through.
+
+\textbf{FLock-style voting trades false slashing against detection.} In the FLock-style baseline all proposers of a rejected round are slashed together, so honest proposers share the fate of attackers, and honest voters with skewed validation data can land in the minority. With setting A it removes 87\%, 83\%, 52\% and 48\% of honest clients at $\alpha=0.05$, 0.1, 0.3 and 1.0, and accuracy at $\alpha=0.05$ falls to 0.46 ($\pm 0.20$), while it removes 87\%, 93\%, 100\% and 100\% of the poisoners. With setting B it removes 28\%, 31\%, 20\% and 7\% of honest clients, but only 67\%, 53\%, 67\% and 73\% of the poisoners. Neither setting matches the class-aware method on both measures (Table~\ref{tab:main}).
+
+\textbf{Graduated enforcement is the main remedy.} The ablation in Table~\ref{tab:main} isolates it. With the same class-aware score, immediate slashing wrongly slashes 25\%, 48\%, 64\% and 71\% of honest clients at $\alpha=0.05$, 0.1, 0.3 and 1.0 ($\zeta=1.5$), and 13\%, 28\%, 45\% and 51\% at $\zeta=3$. The graduated version slashes 4\%, 12\%, 7\% and 15\% ($\zeta=1.5$) and 3\%, 7\%, 4\% and 1\% ($\zeta=3$).
+
+\textbf{Class-aware scoring helps at extreme skew and is on par elsewhere once tuned.} Compared with graduated enforcement using absolute thresholds, the tuned class-aware method reduces the FSR at $\alpha=0.05$ from 0.36 to 0.03, and PoiDet is 1.00 against 0.93. At $\alpha=0.1$ the means are 0.07 and 0.15, but the spread across seeds is large (0.17 for absolute thresholds), so we claim no difference. At $\alpha=0.3$ and 1.0 absolute thresholds slash no honest client, while ours slashes 0.04 and 0.01, at most three of the 75 honest clients over five seeds, comparable to the run-to-run variation (up to 0.04 in FSR). With the initial $\zeta=1.5$ the gap at higher $\alpha$ was larger (0.07 and 0.15), which is why we tuned $\zeta$: on the tuning seeds the mean FSR falls from 0.12 at $\zeta=1$ to 0.03 at $\zeta=3$ with unchanged detection. Accuracy differences between the graduated variants are within one standard deviation at every $\alpha$. The class-aware signal is therefore clearly useful only when clients hold very few classes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{fig_tradeoff.pdf}
+\caption{Mean false-slash rate against mean poisoner detection on the tuning seeds (100--102, averaged over $\alpha\in\{0.05,0.3,1.0\}$). Each point is one threshold value. The dashed line is the detection required by the selection rule.}
+\label{fig:tradeoff}
+\end{figure}
+
+\textbf{Operating-point comparison.} Figure~\ref{fig:tradeoff} plots every setting we tried, including the FLock-style grid. No baseline setting has both a lower FSR and a higher detection rate than the class-aware graduated method at $\zeta=3$ (FSR 0.04, PoiDet 0.96): baseline settings that match its detection have FSR of 0.32 to 0.59, and those with a lower FSR detect at most 82\% of poisoners. The nine FLock-style settings reach at most 0.93 detection (FSR 0.61 or higher), and the lowest-FSR setting (0.15) detects 0.59. These are tuning-seed results selected on the same data, so this is an operating-point comparison, not a test result.
+
+\textbf{Poisoners are detected under all four attacks.} The class-aware graduated method slashed every poisoner in every run (PoiDet $=1.00$ under label flipping at both settings of $\zeta$, and in Table~\ref{tab:attacks}, where $\zeta=3$). Undefended FedAvg collapses under the scaled attack (accuracy 0.516 at $\alpha=0.1$ and 0.098 at $\alpha=0.3$), whereas our method keeps 0.953 and 0.979. Across the three other attacks our FSR is 0.04--0.09 at $\alpha=0.1$ and 0.04--0.07 at $\alpha=0.3$, against 0.16--0.22 and 0.00 for absolute thresholds and 0.67--0.69 and 0.16--0.20 for Sim-slash. Under the sign-flip and scaled attacks FLock-style setting A slashes 44--87\% of honest clients, while setting B slashes 9--24\% but detects only 0.11--0.89 of the poisoners at $\alpha=0.1$ and 0.3. The histogram-lying attack did not evade detection: these poisoners raise the loss so strongly that the peer-relative test still flags them.
+
+\textbf{Free-riders are handled by rewards, not slashing.} The graduated methods slash at most a third of the free-riders in any setting (the instant variant slashes more, but at a false-slash cost). In our runs, when rewards are split by data size, free-riders capture 11--16\% of the reward under FedAvg and under our method, around or above their 10\% population share. Splitting by own-class improvement reduces this to 0.1--1.1\% for FedAvg, Graduated and our method (both settings of $\zeta$). This protection comes from the reward rule, not from enforcement.
+
+\textbf{CIFAR-10: the benefit is confined to extreme skew.} Table~\ref{tab:cifar} shows the transfer test; absolute accuracy is low (0.37--0.58) because of the small CNN, the 20{,}000-sample subset and 30 rounds, and there are only three seeds. Graduated enforcement is again the main remedy: with the same class-aware score, immediate slashing wrongly slashes 16\%, 38\% and 93\% of honest clients at $\alpha=0.05$, 0.3 and 1.0, against 2\%, 11\% and 20\% for the graduated version, with the same detection (1.00). Only these two variants slash every poisoner at all three skew levels, and our accuracy exceeds undefended FedAvg by 0.09, 0.03 and 0.02. At $\alpha=0.05$ it is also clearly better than Sim-slash (FSR 0.02 against 0.67, accuracy 0.457 against 0.209). It is not uniformly best, however: at $\alpha=0.3$ and 1.0 Sim-slash wrongly slashes no honest client and has the highest accuracy at $\alpha=1$ (0.582 against 0.572), but detects only 56\% and 89\% of the poisoners, whereas ours wrongly slashes 11\% and 20\% of honest clients (1\% on MNIST at $\alpha=1$). The MNIST thresholds of Peer-slash and Graduated (abs.) are close to inert on CIFAR-10 (PoiDet 0--33\% at $\alpha=0.05$, and 0 for Graduated (abs.) at $\alpha=0.3$ and 1.0), so a low FSR there reflects not acting. The FLock-style baseline, with its MNIST settings, removes 91--93\% of honest clients with setting A and 82\%, 58\% and 27\% with setting B (accuracy 0.13--0.52); some of this may come from settings not tuned for CIFAR-10. A separate check on seeds 100--102 shows that $\zeta=5$ would cut the FSR at $\alpha=1$ to 0.04 (0.18 at $\zeta=3$) but missed one poisoner at $\alpha=0.05$ (PoiDet 0.89), so $\zeta$ seems to need per-dataset tuning. Contribution-based rewards again protect against free-riding: the free-riders' reward share is at most 1.5\% for FedAvg and our method when rewards follow own-class improvement, against 8--17\% when rewards follow data size.
+
+\textbf{On-chain cost.} Table~\ref{tab:gas} gives the gas costs. Posting a round costs about 124k gas regardless of the number of clients, and finalizing it costs 122k on average for 20 clients, so a round costs about 247k gas against 563k for the naive baseline that stores every score. At other federation sizes, with the same strike pattern, the advantage grows with the federation size: posting stays near 127k gas while finalization grows linearly (78k at 10 clients, 451k at 100), so the per-round cost is 1.4 times lower than the naive baseline at 10 clients and 4.7 times lower at 100. Finalization dominates at scale because it touches every client's storage slot; packing strike windows would reduce this, but we have not implemented it. Gas is reported in units because its price depends on the chain.
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+\textbf{Where the class-aware signal is weaker.} With the initial $\zeta=1.5$, the $z$-score test flagged honest clients by chance when peers were alike (up to 15\% false slashes at $\alpha=1$). Raising $\zeta$ removed most of this, but $\zeta$ was chosen after seeing the initial results, lies at the edge of our grid, and was tuned for label flipping only; a larger $\zeta$ lowers sensitivity, which could matter for weaker attacks.
+
+\textbf{Attack coverage and free-riders.} All attacks are strong, and the lying-histogram variant only shifts the committed classes by one. Stealthy attackers (small updates, or poisoning a few classes) and attackers who commit to all classes are untested. Late in training honest updates are as small as noise, so slashing free-riders by norm or loss would also hit honest clients; the graduated methods slashed at most 10\% of free-riders (none at $\zeta=3$). We claim that rewards make free-riding unprofitable under our attack model, not that slashing detects it.
+
+\textbf{Baselines and tuning.} The simple baselines have one threshold each, tuned on three seeds over a coarse grid; our method has more parameters, and only $\zeta$ was tuned. The FLock-style baseline is our re-implementation, not the authors' code, run with 20 clients over nine settings (the original used 50). The FLock paper has no code-availability statement, and we could not confirm that the company's public toolkit or production contract implements the evaluated mechanism, so we do not compare against them.
+
+\textbf{Threshold transfer and scope.} The MNIST thresholds did not transfer cleanly to CIFAR-10 (Section~\ref{sec:results}), so a deployment would need per-task tuning on held-out simulated attacks. The evaluation covers two datasets, one small CNN, 20 clients, three to five seeds, and label flipping only on CIFAR-10.
+
+\textbf{Privacy.} A label histogram reveals class membership; committing only a hash on-chain limits exposure, but validators learn the classes a client claims.
+
+\section{Conclusion}
+Under non-IID data, simple slashing rules remove the honest clients that FL most needs. In our MNIST experiments, graduated enforcement removed most false slashing without missing any poisoner, class-aware scoring reduced false slashing further only under extreme skew and was otherwise on par with absolute thresholds, and contribution-based rewards removed most of the payoff of free-riding. On CIFAR-10 the same pattern held at extreme skew, but the thresholds did not transfer at mild skew, where similarity-based slashing wrongly slashed no honest clients, so thresholds need tuning per dataset. Next steps are larger models, a comparison with the FLock authors' implementation if released, and validator-side verification of the off-chain scores.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

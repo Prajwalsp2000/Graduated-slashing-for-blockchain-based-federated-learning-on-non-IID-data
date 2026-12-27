@@ -1,0 +1,15 @@
+node_modules/
+__pycache__/
+*.pyc
+data/
+cache/
+artifacts/
+.env
+kaggle.json
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
