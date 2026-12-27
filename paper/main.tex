@@ -8,6 +8,7 @@
 \usepackage{algpseudocode}
 \usepackage{cite}
 \usepackage{url}
+\makeatletter\g@addto@macro\UrlBreaks{\do\-}\makeatother
 
 % Visible reminders for items that must be completed before submission.
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
@@ -120,7 +121,7 @@ Slashing is reserved for harmful behaviour. Rewards are split each round among n
 \end{algorithm}
 
 \subsection{Smart-contract design}
-Scoring needs validation data and model evaluation, which is too expensive on-chain, so it stays off-chain. The contract stores, per client, a 96-bit stake, a 16-bit strike window and a slashed flag packed into one storage slot, plus the hash of the committed histogram; the number of strikes in the window is a population count of the window. In each round a reporter posts a Merkle root of the client scores, a bitmap of struck clients and a Merkle root of reward amounts. During a challenge window anyone can submit a score leaf with its Merkle proof; the contract recomputes the strike rule on the leaf and, if it disagrees with the posted bit, corrects the bit and pays the challenger from the reporter's bond, following the commit-and-challenge pattern of~\cite{settlefl}. After the window, finalization shifts every client's strike window and slashes clients with $K$ strikes; slashed stake goes to the reward pool. Rewards are pull-based: clients claim with a Merkle proof. The contract checks that the reporter applied the strike rule consistently to the scores it committed, but not that the scores were computed correctly; that would need validator re-computation or fraud proofs, which we do not implement. Rounds are finalized in order, one reporter is assumed, and the code is an unaudited prototype. \todo{Add a link to the code repository.}
+Scoring needs validation data and model evaluation, which is too expensive on-chain, so it stays off-chain. The contract stores, per client, a 96-bit stake, a 16-bit strike window and a slashed flag packed into one storage slot, plus the hash of the committed histogram; the number of strikes in the window is a population count of the window. In each round a reporter posts a Merkle root of the client scores, a bitmap of struck clients and a Merkle root of reward amounts. During a challenge window anyone can submit a score leaf with its Merkle proof; the contract recomputes the strike rule on the leaf and, if it disagrees with the posted bit, corrects the bit and pays the challenger from the reporter's bond, following the commit-and-challenge pattern of~\cite{settlefl}. After the window, finalization shifts every client's strike window and slashes clients with $K$ strikes; slashed stake goes to the reward pool. Rewards are pull-based: clients claim with a Merkle proof. The contract checks that the reporter applied the strike rule consistently to the scores it committed, but not that the scores were computed correctly; that would need validator re-computation or fraud proofs, which we do not implement. Rounds are finalized in order, one reporter is assumed, and the code is an unaudited prototype. The code, results and notebooks are available at \url{https://github.com/Prajwalsp2000/Graduated-slashing-for-blockchain-based-federated-learning-on-non-IID-data} and are archived on Zenodo (doi:10.5281/zenodo.25693042).
 
 \section{Experimental Setup}
 \label{sec:setup}
